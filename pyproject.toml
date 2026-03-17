@@ -10,7 +10,7 @@ readme = "README.md"
 authors = [
     { name = "Pablo Agustín Ortega-Kral", email = "ortegakral.p@gmail.com" },
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 dependencies = [
     "numpy",
     "scipy",
