@@ -84,12 +84,11 @@ class SOArmConfig:
     model: Literal["so100", "so101"] = "so101"
     arm_id: str | None = None
     num_joints: int = 5  # 5 DOF arm + 1 gripper
-    load_kinematics: bool = True
     joint_units: str = "radians"  # "raw" or "radians"
     delay_ms: float = 2.0  # 2ms
 
     # URDF path
-    urdf_path: str = "assets/robots/SO101/so101_new_calib.urdf"
+    urdf_path: str | None = None
     target_frame_name: str = "gripper_frame_link"
     joint_names: list[str] | None = None
 
@@ -115,7 +114,7 @@ class SOArmConfig:
 
         if self.calibration_file is None:
             self.calibration_file = os.path.join(
-                LEROBOT_CACHE_DIR, "calibration", "robots", f"so_follower", f"{self.arm_id}.json"
+                LEROBOT_CACHE_DIR, "calibration", "robots", "so_follower", f"{self.arm_id}.json"
             )
 
         if self.joint_limits is None:
@@ -135,6 +134,8 @@ class SOArmDriver:
         self,
         port: str,
         baudrate: int = 1_000_000,  # Feetech STS3215 uses 1MHz
+        calibration_file: str | None = None,
+        urdf_path: str | None = None,
         **kwargs,
     ):
         if ServoController is None:
@@ -142,17 +143,10 @@ class SOArmDriver:
 
         self.port = port
         self.baudrate = baudrate
-        self.config = SOArmConfig(**kwargs)
+        self.config = SOArmConfig(calibration_file=calibration_file, urdf_path=urdf_path, **kwargs)
         self._load_calibration_params()
 
         self.servo_type = "sts"  # SO100 arm uses Feetech STS3215 servos
-
-        # if self.config.model == "so100":
-        #     self.servo_type = "sts" # SO100 arm uses Feetech STS3215 servos
-        # elif self.config.model == "so101":
-        #     self.servo_type = "hls" # SO101 arm also uses Feetech STS3215 servos
-        # else:
-        #     raise ValueError(f"Unknown robot model: {self.config.model}. Supported models are 'so100' and 'so101'.")
 
         self.joint_limits = self.config.joint_limits
         self.home_position = self._get_joint_values(self.config.home_position)
@@ -162,13 +156,10 @@ class SOArmDriver:
         # Use shared lock for this port - all instances share the same lock
         self._port_lock = _get_port_lock(port)
 
-        if self.config.load_kinematics:
+        self._kinematics: RobotKinematics | None = None
+        if self.config.urdf_path is not None:
             if not os.path.exists(self.config.urdf_path):
-                raise FileNotFoundError(
-                    f"URDF file not found: {self.config.urdf_path}, \
-                                        make sure to setup the soarm assets correctly 'docs/robots/so100.md'"
-                )
-
+                raise FileNotFoundError(f"URDF file not found: {self.config.urdf_path}")
             self._kinematics = RobotKinematics(
                 urdf_path=self.config.urdf_path,
                 target_frame_name=self.config.target_frame_name,
@@ -320,6 +311,8 @@ class SOArmDriver:
             np.ndarray: [x, y, z, wx, wy, wz] where wx, wy, wz are rotation vector in radians
         """
         self._check_connected()
+        if self._kinematics is None:
+            raise RuntimeError("No URDF provided; pass urdf_path= to SOArmDriver to enable EE control.")
         joint_positions = self.get_joint_positions()
         if joint_positions is None:
             return None
@@ -341,6 +334,8 @@ class SOArmDriver:
             wait: Whether to wait for movement to complete
         """
         self._check_connected()
+        if self._kinematics is None:
+            raise RuntimeError("No URDF provided; pass urdf_path= to SOArmDriver to enable EE control.")
         # Filter target position
         filtered_pose = self.ee_filter.filter(position)
         x, y, z, wx, wy, wz = filtered_pose
@@ -375,7 +370,7 @@ class SOArmDriver:
     def get_state(self) -> dict:
         self._check_connected()
         joints = self.get_joint_positions()
-        tcp_pose = self.get_end_effector_pose()
+        tcp_pose = self.get_end_effector_pose() if self._kinematics is not None else None
         gripper_pos = self.get_gripper_position()
         state = {
             "joint_positions": joints,

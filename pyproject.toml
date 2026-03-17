@@ -11,7 +11,14 @@ authors = [
     { name = "Pablo Agustín Ortega-Kral", email = "ortegakral.p@gmail.com" },
 ]
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "numpy",
+    "scipy",
+    "placo>=0.9.17",
+    "loguru>=0.7.3",
+    "pytest>=9.0.2",
+    "vassar-feetech-servo-sdk>=1.5.0",
+]
 
 
 [tool.setuptools.packages.find]
@@ -66,7 +73,7 @@ docstring-code-format = true
 
 [tool.pytest.ini_options]
 python_files = "test_*.py"
-testpaths = ["rio/_tests"]
+testpaths = ["tests"]
 
 [tool.typos]
 files.extend-exclude = ["*.urdf", "*.usd", "*.usda", "*.mjcf"]
@@ -76,3 +83,6 @@ UDID = "UDID"
 
 [tool.typos.default.extend-identifiers]
 SharedNDArray = "SharedNDArray"
+
+[dependency-groups]
+dev = ["ruff>=0.15.6", "ty>=0.0.23"]
